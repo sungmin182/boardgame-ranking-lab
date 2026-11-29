@@ -20,6 +20,10 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # 상세 정보 백업을 Release 에 올린다
+      pages: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
 
@@ -40,6 +44,30 @@ jobs:
           key: bgg-cache-${{ github.run_id }}
           restore-keys: bgg-cache-
 
+      # Actions 캐시는 7일 동안 안 쓰이면 지워진다. 2026-11 에 예약 실행이 37일
+      # 꺼져 있던 사이 캐시가 사라져, 1만 개를 처음부터 받다가 하루 상한(1200)에
+      # 걸려 1202개만 배포된 적이 있다. 그래서 상세 정보를 Release 에도 백업해 두고
+      # 매번 합친다. --skip-old-files 라 캐시에 이미 있는(더 새) 파일은 그대로 둔다.
+      #
+      # 백업이 있는데 못 받았으면 BACKUP_OK 를 세우지 않는다. 그 상태로 올리면
+      # 작은 묶음이 큰 백업을 덮어쓰기 때문이다.
+      - name: 상세 정보 백업 합치기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p cache/details
+          echo "캐시에 있던 상세 정보: $(ls cache/details | wc -l)개"
+          if ! gh release view details-backup >/dev/null 2>&1; then
+            echo "백업 없음 (처음 실행)"
+            echo "BACKUP_OK=1" >> "$GITHUB_ENV"
+          elif gh release download details-backup -p details.tgz -D "$RUNNER_TEMP" --clobber; then
+            tar xzf "$RUNNER_TEMP/details.tgz" -C cache --skip-old-files
+            echo "백업 합친 뒤: $(ls cache/details | wc -l)개"
+            echo "BACKUP_OK=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::백업을 받지 못했다. 이번에는 백업을 올리지 않는다."
+          fi
+
       - name: 랭킹 스냅샷 수집
         run: node scripts/sync-ranks.mjs
         env:
@@ -56,6 +84,17 @@ jobs:
 
       - name: games.json 빌드
         run: node scripts/build.mjs
+
+      - name: 상세 정보 백업 올리기
+        if: env.BACKUP_OK == '1'
+        continue-on-error: true # 백업이 실패해도 배포는 한다
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar czf "$RUNNER_TEMP/details.tgz" -C cache details
+          echo "백업: $(ls cache/details | wc -l)개 · $(du -h "$RUNNER_TEMP/details.tgz" | cut -f1)"
+          gh release view details-backup >/dev/null 2>&1 ||             gh release create details-backup --latest=false               --title "상세 정보 백업 (자동)"               --notes "CI 가 매일 덮어쓰는 BGG 상세 정보 캐시입니다. 지우면 다음 실행이 처음부터 다시 받습니다."
+          gh release upload details-backup "$RUNNER_TEMP/details.tgz" --clobber
 
       - name: 배포 아티팩트 준비
         # data/ranks.json 은 build 의 입력일 뿐이라 배포하지 않는다(수 MB).
