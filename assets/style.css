@@ -2311,6 +2311,52 @@ body.resizing {
   color: var(--down);
 }
 
+/* 별 오른쪽의 점수 기준 */
+.stars-guide {
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.stars-guide.previewing {
+  color: var(--accent);
+}
+
+.stars-guide.empty {
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.stars-legend {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.stars-legend summary {
+  cursor: pointer;
+  color: var(--text-dim);
+  width: fit-content;
+}
+
+.stars-legend ol {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  display: grid;
+  gap: 3px;
+}
+
+.stars-legend b {
+  display: inline-block;
+  min-width: 34px;
+  color: var(--text);
+}
+
 .note-hint {
   margin-top: 4px;
   font-size: 11px;

@@ -2283,6 +2283,37 @@ function placeField(label, kind, value, onSet) {
  * 마우스를 올리면 그 지점까지 미리 채워 보여주고, 벗어나면 실제 값으로 돌아온다.
  * 숫자를 직접 넣고 싶을 때를 위해 옆에 입력칸도 같이 둔다.
  */
+/**
+ * 점수별 기준. 보드라이프와 같은 1~10점 척도다.
+ *
+ * 보드라이프는 1~10점으로 매기게만 하고 점수마다 뜻을 정해 두지는 않았다
+ * (회원마다 기준이 다르다는 글이 많다). 그래서 문구는 보드라이프 회원들도
+ * 자주 인용하는 BGG 공식 평점 기준을 한글로 옮겨 쓴다. 기준을 "얼마나 다시
+ * 하고 싶은가"로 잡고 있어, 개인 기록용으로 일관되게 매기기 좋다.
+ */
+const RATING_GUIDE = {
+  10: ['최고', '언제 해도 즐거울 게임'],
+  9: ['훌륭함', '아주 즐겁게 하는 게임'],
+  8: ['아주 좋음', '즐겁고, 남에게도 권하고 싶은 게임'],
+  7: ['좋음', '대체로 기꺼이 하는 게임'],
+  6: ['괜찮음', '내킬 때는 하는 게임'],
+  5: ['그저 그럼', '해도 그만, 안 해도 그만'],
+  4: ['별로', '그래도 다시 할 수는 있음'],
+  3: ['나쁨', '다시 하지 않을 것 같음'],
+  2: ['아주 나쁨', '다시는 하지 않음'],
+  1: ['최악', '게임이라 부르기 어려움'],
+};
+
+/** 점수 → 기준 문장. 7.5 처럼 반 점이면 두 기준 사이로 적는다. */
+function ratingGuideText(v) {
+  if (v == null || !Number.isFinite(v)) return '별을 눌러 점수를 매기세요';
+  if (v < 1) return `${v}점 · 1점부터 매깁니다`;
+  const lo = Math.floor(v);
+  const [name, desc] = RATING_GUIDE[lo];
+  if (v === lo) return `${v}점 · ${name} — ${desc}`;
+  return `${v}점 · ${name}(${lo})과 ${RATING_GUIDE[lo + 1][0]}(${lo + 1}) 사이`;
+}
+
 function ratingStars(value, onSet) {
   const box = el('div', { className: 'stars' });
   const num = el('input', {
@@ -2296,9 +2327,15 @@ function ratingStars(value, onSet) {
   });
 
   let current = value ?? null;
+  // 별 오른쪽에 지금 점수(또는 마우스를 올린 점수)의 기준을 보여준다
+  const guide = el('span', { className: 'stars-guide' });
+  guide.setAttribute('aria-live', 'polite'); // el() 은 속성(attribute)이 아니라 프로퍼티로 넣는다
 
   const paint = (preview) => {
     const shown = preview ?? current ?? 0;
+    guide.textContent = ratingGuideText(preview ?? current);
+    guide.classList.toggle('previewing', preview != null);
+    guide.classList.toggle('empty', preview == null && current == null);
     for (const [i, star] of [...box.querySelectorAll('.star')].entries()) {
       const filled = Math.max(0, Math.min(1, shown / 2 - i)); // 0, 0.5, 1
       star.dataset.fill = filled >= 1 ? 'full' : filled >= 0.5 ? 'half' : 'none';
@@ -2315,7 +2352,7 @@ function ratingStars(value, onSet) {
     ]) {
       const zone = el('button', {
         className: `star-zone ${half}`,
-        title: `${score}점`,
+        title: `${score}점 · ${RATING_GUIDE[score][0]}`,
         type: 'button',
       });
       zone.onmouseenter = () => paint(score);
@@ -2355,8 +2392,22 @@ function ratingStars(value, onSet) {
   return el(
     'div',
     { className: 'note-field stars-field' },
-    el('span', { textContent: '내 평점 (별 반 개 = 1점, 최대 10점)' }),
-    el('div', { className: 'stars-row' }, box, num, clear)
+    el('span', { textContent: '내 평점 (별 반 개 = 1점, 최대 10점 · 보드라이프와 같은 척도)' }),
+    el('div', { className: 'stars-row' }, box, num, clear, guide),
+    el(
+      'details',
+      { className: 'stars-legend' },
+      el('summary', { textContent: '점수 기준 전체 보기' }),
+      el(
+        'ol',
+        {},
+        ...Object.entries(RATING_GUIDE)
+          .sort((a, b) => b[0] - a[0])
+          .map(([s, [name, desc]]) =>
+            el('li', {}, el('b', { textContent: `${s}점` }), ` ${name} — ${desc}`)
+          )
+      )
+    )
   );
 }
 
