@@ -560,8 +560,12 @@ function flagAffectsList(prev, next) {
 /** 그 게임이 그려져 있는 줄·카드의 표시 아이콘만 다시 칠한다 */
 function repaintFlags(id) {
   for (const host of document.querySelectorAll(`#tableWrap [data-id="${id}"]`)) {
-    for (const btn of host.querySelectorAll('.flag')) {
-      btn.classList.toggle('on', state.flags[id] === btn.dataset.flag);
+    // .flag[data-flag] 로 좁힌다. 비교 버튼도 .flag 인데 data-flag 가 없어서,
+    // 그냥 .flag 로 찾으면 다른 표시를 누를 때마다 비교 담기가 꺼져 보였다.
+    for (const btn of host.querySelectorAll('.flag[data-flag]')) {
+      const on = state.flags[id] === btn.dataset.flag;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', String(on));
     }
   }
 }
@@ -673,12 +677,27 @@ function saveFlags() {
   if (!applyingRemote) syncSoon();
 }
 
+/**
+ * 표의 행에 붙는 표시 버튼. 아이콘 옆에 글자를 붙인다.
+ * 아이콘만 있을 때는 21×19px 라 누르기 어렵고, ●와 ○처럼 뜻이 바로 안 읽혔다.
+ * 좁은 화면에서는 CSS 가 글자를 숨기고 누르는 면적만 키운다.
+ */
+function flagChildren(glyph, label) {
+  return [
+    el('span', { className: 'flag-glyph', textContent: glyph }),
+    el('span', { className: 'flag-label', textContent: label }),
+  ];
+}
+
 function flagButton(g, type, glyph, title) {
-  const btn = el('button', {
-    className: `flag${state.flags[g.id] === type ? ' on' : ''}`,
-    textContent: glyph,
-    title,
-  });
+  const on = state.flags[g.id] === type;
+  const btn = el(
+    'button',
+    { className: `flag${on ? ' on' : ''}`, title, type: 'button' },
+    ...flagChildren(glyph, title)
+  );
+  btn.setAttribute('aria-pressed', String(on));
+  btn.setAttribute('aria-label', title);
   btn.dataset.flag = type; // 표시 종류마다 색을 달리하기 위해
   btn.onclick = async (e) => {
     e.stopPropagation();
@@ -828,11 +847,17 @@ function renderExcludedNote() {
 /** 행에 붙는 "비교 담기" 토글 */
 function compareButton(g) {
   const on = state.compare.includes(g.id);
-  const btn = el('button', {
-    className: `flag compare-flag${on ? ' on' : ''}`,
-    textContent: '⇄',
-    title: on ? '비교에서 빼기' : '비교에 담기',
-  });
+  const btn = el(
+    'button',
+    {
+      className: `flag compare-flag${on ? ' on' : ''}`,
+      title: on ? '비교에서 빼기' : '비교에 담기',
+      type: 'button',
+    },
+    ...flagChildren('⇄', '비교')
+  );
+  btn.setAttribute('aria-label', '비교');
+  btn.setAttribute('aria-pressed', String(on));
   btn.onclick = (e) => {
     e.stopPropagation();
     toggleCompare(g.id);
@@ -861,6 +886,7 @@ function refreshCompareUi() {
     const btn = tr.querySelector('.compare-flag');
     if (btn) {
       btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', String(on));
       btn.title = on ? '비교에서 빼기' : '비교에 담기';
     }
   }
