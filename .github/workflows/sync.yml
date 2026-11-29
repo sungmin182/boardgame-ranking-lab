@@ -98,3 +98,26 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # GitHub 은 저장소에 60일 동안 커밋이 없으면 예약 실행을 저절로 끈다.
+  # 이 작업은 커밋 없이 배포만 하므로, 매일 돌아도 "활동 없음"으로 잡힌다.
+  # 실제로 2026-08-24 마지막 커밋 뒤 10-23 에 꺼져 37일간 데이터가 멈췄다.
+  # 그래서 마지막 커밋이 45일을 넘으면 빈 커밋을 하나 남긴다(두 달에 한 줄 정도).
+  # GITHUB_TOKEN 으로 한 push 는 워크플로를 다시 부르지 않으므로 배포가 겹치지 않는다.
+  keepalive:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: 오래 조용하면 빈 커밋 남기기
+        run: |
+          last=$(git log -1 --format=%ct)
+          days=$(( ( $(date +%s) - last ) / 86400 ))
+          echo "마지막 커밋 뒤 ${days}일"
+          if [ "$days" -lt 45 ]; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --allow-empty -m "자동 갱신 유지 (${days}일간 커밋 없음)"
+          git push
